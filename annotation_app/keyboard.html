@@ -1,0 +1,64 @@
+<script>
+(() => {
+    const host = window.parent;
+    const doc = host.document;
+    const token = __CARD_TOKEN__;
+    const previous = host.annotationKeyboard;
+    if (previous) previous.cleanup();
+    const state = {token, active: previous?.token === token ? previous.active : 0};
+    const categories = () => [...doc.querySelectorAll('[class*="st-key-rating_category_"]')];
+    const buttons = category => [...category.querySelectorAll('[data-testid="stButtonGroup"] button')];
+    const paint = () => {
+        const items = categories();
+        state.active = Math.max(0, Math.min(state.active, items.length - 1));
+        items.forEach((item, index) => {
+            item.classList.toggle('keyboard-active', index === state.active);
+            buttons(item).forEach((button, i) => {
+                if (button.dataset.shortcut !== String(i + 1)) {
+                    button.dataset.shortcut = String(i + 1);
+                    button.setAttribute('aria-keyshortcuts', String(i + 1));
+                }
+            });
+        });
+    };
+    const editing = target => target instanceof host.Element && Boolean(target.closest(
+        'input, textarea, select, [contenteditable="true"], [role="combobox"], [role="textbox"], [role="listbox"], [role="dialog"]'
+    ));
+    const onKey = event => {
+        if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.isComposing || editing(event.target)) return;
+        const items = categories();
+        if (!items.length) return;
+        if (/^[1-5]$/.test(event.key)) {
+            const button = buttons(items[state.active])[Number(event.key) - 1];
+            if (!button || button.disabled) return;
+            event.preventDefault();
+            if (event.repeat) return;
+            // Clicking an already selected segment would deselect it.
+            if (button.getAttribute('aria-pressed') !== 'true' && button.getAttribute('aria-checked') !== 'true') button.click();
+        } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            state.active = Math.max(0, Math.min(items.length - 1, state.active + (event.key === 'ArrowDown' ? 1 : -1)));
+            paint();
+            const header = doc.querySelector('.st-key-sememe_header');
+            items[state.active].style.scrollMarginTop = `${(header?.getBoundingClientRect().bottom || 60) + 16}px`;
+            items[state.active].scrollIntoView({block:'start', behavior:'instant'});
+            if (doc.activeElement instanceof host.HTMLElement) doc.activeElement.blur();
+        }
+    };
+    const onClick = event => {
+        const index = categories().findIndex(item => item.contains(event.target));
+        if (index >= 0) { state.active = index; paint(); }
+    };
+    const observer = new host.MutationObserver(paint);
+    observer.observe(doc.querySelector('[data-testid="stMain"]'), {childList:true, subtree:true});
+    doc.addEventListener('keydown', onKey, true);
+    doc.addEventListener('click', onClick, true);
+    state.cleanup = () => {
+        observer.disconnect();
+        doc.removeEventListener('keydown', onKey, true);
+        doc.removeEventListener('click', onClick, true);
+    };
+    host.annotationKeyboard = state;
+    paint();
+})();
+</script>
